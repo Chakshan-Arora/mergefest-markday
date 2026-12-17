@@ -2,10 +2,17 @@
 import 'package:flutter/material.dart';
 import 'package:markday/markday.dart';
 
-const assessmentColor = Color(0xFF3F51B5);
-const testColor = Color(0xFFF57C00);
-const interviewColor = Color(0xFF2E7D32);
-const deadlineColor = Color(0xFFC62828);
+enum SampleEventType {
+  assessment('Online assessment', Color(0xFF3F51B5)),
+  test('Test', Color(0xFFF57C00)),
+  interview('Interview', Color(0xFF2E7D32)),
+  deadline('Deadline', Color(0xFFC62828));
+
+  const SampleEventType(this.label, this.color);
+
+  final String label;
+  final Color color;
+}
 
 // Dates are relative to today so there is always something upcoming.
 // All the companies are made up.
@@ -17,65 +24,65 @@ List<MarkdayEvent> sampleEvents(DateTime today) {
     MarkdayEvent(
       title: 'Acme Corp resume deadline',
       date: day(-3, 23, 59),
-      color: deadlineColor,
+      color: SampleEventType.deadline.color,
     ),
     MarkdayEvent(
       title: 'Acme Corp online assessment',
       date: day(1, 18),
-      color: assessmentColor,
+      color: SampleEventType.assessment.color,
       description: '90 minutes, 3 coding questions',
     ),
     MarkdayEvent(
       title: 'Globex aptitude test',
       date: day(3, 11),
-      color: testColor,
+      color: SampleEventType.test.color,
       description: 'Lecture Hall Complex, room L-1',
     ),
     MarkdayEvent(
       title: 'Globex online assessment',
       date: day(3, 17),
-      color: assessmentColor,
+      color: SampleEventType.assessment.color,
     ),
     MarkdayEvent(
       title: 'Initech pre-placement talk',
       date: day(5, 16),
-      color: testColor,
+      color: SampleEventType.test.color,
     ),
     MarkdayEvent(
       title: 'Acme Corp interviews',
       date: day(8, 9),
-      color: interviewColor,
+      color: SampleEventType.interview.color,
       description: 'Shortlist out the evening before',
     ),
     MarkdayEvent(
       title: 'Umbrella Labs resume deadline',
       date: day(8, 23, 59),
-      color: deadlineColor,
+      color: SampleEventType.deadline.color,
     ),
     MarkdayEvent(
       title: 'Umbrella Labs online assessment',
       date: day(8, 20),
-      color: assessmentColor,
+      color: SampleEventType.assessment.color,
     ),
     MarkdayEvent(
       title: 'Hooli coding round',
       date: day(8, 14),
-      color: testColor,
+      color: SampleEventType.test.color,
     ),
     MarkdayEvent(
       title: 'Globex interviews',
       date: day(12, 10),
-      color: interviewColor,
+      color: SampleEventType.interview.color,
     ),
     MarkdayEvent(
       title: 'Initech online assessment',
       date: day(19, 18, 30),
-      color: assessmentColor,
+      color: SampleEventType.assessment.color,
     ),
     MarkdayEvent(
       title: 'Hooli interviews',
       date: day(26, 9, 30),
-      color: interviewColor,
+      color: SampleEventType.interview.color,
     ),
   ];
 }
