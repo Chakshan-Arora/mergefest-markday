@@ -33,7 +33,12 @@ class _MarkdayCalendarState extends State<MarkdayCalendar> {
   }
 
   void _selectDay(DateTime day, List<MarkdayEvent> events) {
-    setState(() => _selectedDay = day);
+    setState(() {
+      _selectedDay = day;
+      if (day.year != _month.year || day.month != _month.month) {
+        _month = firstOfMonth(day);
+      }
+    });
     widget.onDaySelected?.call(day, events);
   }
 
