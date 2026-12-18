@@ -9,8 +9,10 @@ class MonthHeader extends StatelessWidget {
   });
 
   final DateTime month;
-  final VoidCallback onPrevious;
-  final VoidCallback onNext;
+
+  /// A null callback disables its button.
+  final VoidCallback? onPrevious;
+  final VoidCallback? onNext;
 
   @override
   Widget build(BuildContext context) {
@@ -20,7 +22,7 @@ class MonthHeader extends StatelessWidget {
       children: [
         IconButton(
           icon: const Icon(Icons.chevron_left),
-          tooltip: 'Previous month',
+          tooltip: localizations.previousMonthTooltip,
           onPressed: onPrevious,
         ),
         Expanded(
@@ -32,7 +34,7 @@ class MonthHeader extends StatelessWidget {
         ),
         IconButton(
           icon: const Icon(Icons.chevron_right),
-          tooltip: 'Next month',
+          tooltip: localizations.nextMonthTooltip,
           onPressed: onNext,
         ),
       ],
