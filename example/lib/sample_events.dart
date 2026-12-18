@@ -167,7 +167,7 @@ List<MarkdayEvent> sampleEvents(DateTime today) {
       title: 'Winter camp',
       date: DateTime(today.year, today.month + 1, 0, 9),
       end: DateTime(today.year, today.month + 1, 3, 18),
-      color: const Color(0xFF00796B),
+      color: SampleEventType.test.color,
     ),
   ];
 }
