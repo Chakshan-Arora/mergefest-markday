@@ -334,6 +334,10 @@ class _MarkdayCalendarState extends State<MarkdayCalendar> {
     List<MarkdayEvent> singleDayEventsOn(DateTime day) =>
         gridEvents.singleDayEventsByDay[dateOnly(day)] ?? const [];
 
+    final today = DateTime.now();
+    final canGoToToday = controller.month != firstOfMonth(today) &&
+        controller.canShowMonth(today);
+
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -341,6 +345,8 @@ class _MarkdayCalendarState extends State<MarkdayCalendar> {
           month: controller.month,
           onPrevious: _canShow(-1) ? controller.previousMonth : null,
           onNext: _canShow(1) ? controller.nextMonth : null,
+          onToday:
+              canGoToToday ? () => controller.showMonth(DateTime.now()) : null,
         ),
         if (widget.eventLoader != null) _buildLoadState(context, controller),
         MonthGrid(
