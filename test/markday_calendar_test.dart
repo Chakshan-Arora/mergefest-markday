@@ -44,6 +44,80 @@ void main() {
     expect(find.byType(MarkerDot), findsNWidgets(5));
   });
 
+  group('+N for extra events', () {
+    Widget calendarWith(Map<int, int> eventsPerDay) => wrap(
+          MarkdayCalendar(
+            initialMonth: DateTime(2026, 12),
+            events: [
+              for (final entry in eventsPerDay.entries)
+                for (var i = 0; i < entry.value; i++)
+                  MarkdayEvent(
+                    title: 'Event $i',
+                    date: DateTime(2026, 12, entry.key, 9 + i),
+                  ),
+            ],
+          ),
+        );
+
+    testWidgets('shows how many events the dots leave out', (tester) async {
+      await tester.pumpWidget(calendarWith({10: 4, 20: 6}));
+
+      // Three dots on each day, and the rest as a count.
+      expect(find.byType(MarkerDot), findsNWidgets(6));
+      expect(find.text('+1'), findsOneWidget);
+      expect(find.text('+3'), findsOneWidget);
+    });
+
+    testWidgets('tells a screen reader the total, not how many are extra',
+        (tester) async {
+      final semantics = tester.ensureSemantics();
+      await tester.pumpWidget(calendarWith({10: 4, 20: 6}));
+
+      // The dots are not read, so "+1" must not say "1 more events".
+      expect(find.bySemanticsLabel(RegExp(r'\b4 events\b')), findsOneWidget);
+      expect(find.bySemanticsLabel(RegExp(r'\b6 events\b')), findsOneWidget);
+      expect(find.bySemanticsLabel(RegExp('more events')), findsNothing);
+
+      // It is read together with the day number, as "10" then "4 events".
+      final label = tester
+          .getSemantics(find.bySemanticsLabel(RegExp(r'\b4 events\b')))
+          .label;
+      expect(label, contains('10'));
+      expect(label, contains('4 events'));
+
+      semantics.dispose();
+    });
+
+    testWidgets('shows no count when every event has a dot', (tester) async {
+      await tester.pumpWidget(calendarWith({5: 1, 10: 3}));
+
+      expect(find.byType(MarkerDot), findsNWidgets(4));
+      expect(find.textContaining('+'), findsNothing);
+    });
+
+    testWidgets('keeps the markers the same height with a count',
+        (tester) async {
+      await tester.pumpWidget(calendarWith({10: 3, 20: 6}));
+
+      final heights = {
+        for (final box in tester.widgetList(find.byType(EventMarkers)))
+          tester.getSize(find.byWidget(box)).height,
+      };
+      expect(heights, {MarkerDot.size});
+    });
+
+    testWidgets('does not overflow in a narrow window', (tester) async {
+      tester.view.physicalSize = const Size(210, 800);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+
+      await tester.pumpWidget(calendarWith({10: 12}));
+
+      expect(find.text('+9'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+  });
+
   testWidgets('tapping a day selects it and reports its events',
       (tester) async {
     DateTime? tappedDay;
@@ -105,4 +179,714 @@ void main() {
     expect(cell.isSelected, isTrue);
     expect(cell.isOutsideMonth, isFalse);
   });
+
+  testWidgets('shows events at 9 AM on the last day of the grid',
+      (tester) async {
+    List<MarkdayEvent>? tappedEvents;
+    await tester.pumpWidget(
+      wrap(MarkdayCalendar(
+        // The grid ends on Sunday 3 January.
+        initialMonth: DateTime(2026, 12),
+        events: [
+          MarkdayEvent(title: 'One-off', date: DateTime(2027, 1, 3, 9)),
+          MarkdayEvent(
+            title: 'Weekly',
+            date: DateTime(2026, 12, 27, 9),
+            recurrence: MarkdayRecurrence(frequency: MarkdayFrequency.weekly),
+          ),
+        ],
+        onDaySelected: (day, events) => tappedEvents = events,
+      )),
+    );
+
+    // One on 27 December and two on 3 January.
+    expect(find.byType(MarkerDot), findsNWidgets(3));
+    await tester.tap(find.text('3').last);
+    expect(tappedEvents!.map((e) => e.title), ['One-off', 'Weekly']);
+  });
+
+  testWidgets('marks a recurring event in each month', (tester) async {
+    await tester.pumpWidget(
+      wrap(MarkdayCalendar(
+        initialMonth: DateTime(2027, 1),
+        events: [
+          MarkdayEvent(
+            title: 'Test',
+            date: DateTime(2027, 1, 15, 9),
+            recurrence: MarkdayRecurrence(
+              frequency: MarkdayFrequency.monthly,
+              monthDays: {15, 20},
+              count: 3,
+            ),
+          ),
+        ],
+      )),
+    );
+    expect(find.byType(MarkerDot), findsNWidgets(2));
+
+    await tester.tap(find.byTooltip('Next month'));
+    await tester.pump();
+    expect(find.byType(MarkerDot), findsOneWidget);
+
+    await tester.tap(find.byTooltip('Next month'));
+    await tester.pump();
+    expect(find.byType(MarkerDot), findsNothing);
+  });
+
+  testWidgets('reports the original event for a later occurrence',
+      (tester) async {
+    final event = _CompanyEvent(
+      company: 'Acme Corp',
+      title: 'Class test',
+      date: DateTime(2026, 11, 5, 9),
+      recurrence: MarkdayRecurrence(frequency: MarkdayFrequency.weekly),
+    );
+    DateTime? tappedDay;
+    List<MarkdayEvent>? tappedEvents;
+    await tester.pumpWidget(
+      wrap(MarkdayCalendar(
+        initialMonth: DateTime(2026, 12),
+        events: [event],
+        onDaySelected: (day, events) {
+          tappedDay = day;
+          tappedEvents = events;
+        },
+      )),
+    );
+
+    await tester.tap(find.text('10'));
+
+    expect(tappedDay, DateTime(2026, 12, 10));
+    expect(tappedEvents!.single, same(event));
+  });
+
+  testWidgets('shows an event added to the same list', (tester) async {
+    final events = <MarkdayEvent>[];
+    late StateSetter setState;
+    await tester.pumpWidget(
+      wrap(StatefulBuilder(builder: (context, setter) {
+        setState = setter;
+        return MarkdayCalendar(
+          initialMonth: DateTime(2026, 12),
+          events: events,
+        );
+      })),
+    );
+    expect(find.byType(MarkerDot), findsNothing);
+
+    setState(
+      () => events.add(
+        MarkdayEvent(title: 'OA', date: DateTime(2026, 12, 10, 9)),
+      ),
+    );
+    await tester.pump();
+
+    expect(find.byType(MarkerDot), findsOneWidget);
+  });
+
+  group('isDayEnabled', () {
+    // December 2026 starts on a Tuesday, so its grid runs from Monday
+    // 30 November to Sunday 3 January. Sundays fall on 6, 13, 20 and 27.
+    bool noSundays(DateTime day) => day.weekday != DateTime.sunday;
+
+    Color? colorOf(WidgetTester tester, Finder day) =>
+        tester.widget<Text>(day).style?.color;
+
+    Finder selectedDays(WidgetTester tester) {
+      final onPrimary = Theme.of(
+        tester.element(find.byType(MarkdayCalendar)),
+      ).colorScheme.onPrimary;
+      return find.byWidgetPredicate(
+        (w) => w is Text && w.style?.color == onPrimary,
+      );
+    }
+
+    testWidgets('does not select or report a disabled day', (tester) async {
+      final tapped = <DateTime>[];
+
+      await tester.pumpWidget(
+        wrap(MarkdayCalendar(
+          initialMonth: DateTime(2026, 12),
+          isDayEnabled: noSundays,
+          onDaySelected: (day, events) => tapped.add(day),
+        )),
+      );
+
+      await tester.tap(find.text('13'));
+      await tester.pump();
+      expect(tapped, isEmpty);
+      expect(selectedDays(tester), findsNothing);
+
+      await tester.tap(find.text('10'));
+      await tester.pump();
+      expect(tapped, [DateTime(2026, 12, 10)]);
+      expect(selectedDays(tester), findsOneWidget);
+    });
+
+    testWidgets('does not select a disabled day outside the month',
+        (tester) async {
+      DateTime? tapped;
+
+      await tester.pumpWidget(
+        wrap(MarkdayCalendar(
+          initialMonth: DateTime(2026, 12),
+          isDayEnabled: (day) => day.month == 12,
+          onDaySelected: (day, events) => tapped = day,
+        )),
+      );
+
+      // The first '30' is Monday 30 November, shown before the 1st.
+      await tester.tap(find.text('30').first);
+      await tester.pump();
+
+      expect(tapped, isNull);
+      expect(find.text('December 2026'), findsOneWidget);
+    });
+
+    testWidgets('lets every day be selected when it is null', (tester) async {
+      final tapped = <DateTime>[];
+
+      await tester.pumpWidget(
+        wrap(MarkdayCalendar(
+          initialMonth: DateTime(2026, 12),
+          onDaySelected: (day, events) => tapped.add(day),
+        )),
+      );
+
+      await tester.tap(find.text('13'));
+      await tester.pump();
+
+      expect(tapped, [DateTime(2026, 12, 13)]);
+    });
+
+    testWidgets('keeps the dots on a disabled day', (tester) async {
+      await tester.pumpWidget(
+        wrap(MarkdayCalendar(
+          initialMonth: DateTime(2026, 12),
+          isDayEnabled: noSundays,
+          events: [
+            MarkdayEvent(title: 'OA', date: DateTime(2026, 12, 13, 9)),
+            MarkdayEvent(title: 'Test', date: DateTime(2026, 12, 13, 14)),
+          ],
+        )),
+      );
+
+      expect(find.byType(MarkerDot), findsNWidgets(2));
+    });
+
+    testWidgets('keeps a recurring event on a disabled day', (tester) async {
+      final event = MarkdayEvent(
+        title: 'Coding round',
+        date: DateTime(2026, 12, 5, 9),
+        recurrence: MarkdayRecurrence(
+          frequency: MarkdayFrequency.weekly,
+          weekdays: {DateTime.saturday, DateTime.sunday},
+          count: 4,
+        ),
+      );
+      final tapped = <DateTime>[];
+      List<MarkdayEvent>? tappedEvents;
+
+      await tester.pumpWidget(
+        wrap(MarkdayCalendar(
+          initialMonth: DateTime(2026, 12),
+          isDayEnabled: noSundays,
+          events: [event],
+          onDaySelected: (day, events) {
+            tapped.add(day);
+            tappedEvents = events;
+          },
+        )),
+      );
+
+      // On 5, 6, 12 and 13 December: the disabled Sundays keep their dots and
+      // their place in the count, so there is nothing on the 19th.
+      Finder dotsOn(String day) => find.descendant(
+            of: find.widgetWithText(DayCell, day),
+            matching: find.byType(MarkerDot),
+          );
+      for (final day in ['12', '13']) {
+        expect(dotsOn(day), findsOneWidget);
+      }
+      expect(dotsOn('19'), findsNothing);
+      expect(find.byType(MarkerDot), findsNWidgets(4));
+
+      await tester.tap(find.text('13'));
+      await tester.pump();
+      expect(tapped, isEmpty);
+      expect(selectedDays(tester), findsNothing);
+
+      await tester.tap(find.text('12'));
+      await tester.pump();
+      expect(tapped, [DateTime(2026, 12, 12)]);
+      expect(tappedEvents!.single, same(event));
+    });
+
+    testWidgets('fades a disabled day apart from enabled and outside days',
+        (tester) async {
+      await tester.pumpWidget(
+        wrap(MarkdayCalendar(
+          initialMonth: DateTime(2026, 12),
+          isDayEnabled: noSundays,
+        )),
+      );
+
+      final enabled = colorOf(tester, find.text('10'));
+      final disabled = colorOf(tester, find.text('13'));
+      final outside = colorOf(tester, find.text('30').first);
+
+      expect(disabled, isNot(enabled));
+      expect(disabled, isNot(outside));
+    });
+
+    testWidgets('clears a selected day that becomes disabled for good',
+        (tester) async {
+      Widget calendar(bool Function(DateTime) isDayEnabled) => wrap(
+            MarkdayCalendar(
+              initialMonth: DateTime(2026, 12),
+              isDayEnabled: isDayEnabled,
+            ),
+          );
+
+      await tester.pumpWidget(calendar((_) => true));
+      await tester.tap(find.text('10'));
+      await tester.pump();
+      expect(selectedDays(tester), findsOneWidget);
+
+      await tester.pumpWidget(calendar((day) => day.day != 10));
+      expect(selectedDays(tester), findsNothing);
+
+      // Enabling it again does not bring the selection back.
+      await tester.pumpWidget(calendar((_) => true));
+      expect(selectedDays(tester), findsNothing);
+    });
+
+    testWidgets('keeps the selection while its day stays enabled',
+        (tester) async {
+      Widget calendar(bool Function(DateTime) isDayEnabled) => wrap(
+            MarkdayCalendar(
+              initialMonth: DateTime(2026, 12),
+              isDayEnabled: isDayEnabled,
+            ),
+          );
+
+      await tester.pumpWidget(calendar((_) => true));
+      await tester.tap(find.text('10'));
+      await tester.pump();
+
+      await tester.pumpWidget(calendar(noSundays));
+      expect(selectedDays(tester), findsOneWidget);
+    });
+
+    testWidgets('still marks today when today is disabled', (tester) async {
+      await tester.pumpWidget(
+        wrap(MarkdayCalendar(isDayEnabled: (_) => false)),
+      );
+
+      // Today is the only day drawn with a border.
+      final todayRing = find.byWidgetPredicate(
+        (w) =>
+            w is Container &&
+            w.decoration is BoxDecoration &&
+            (w.decoration! as BoxDecoration).border != null,
+      );
+      expect(todayRing, findsOneWidget);
+    });
+
+    testWidgets('still changes months when every day is disabled',
+        (tester) async {
+      await tester.pumpWidget(
+        wrap(MarkdayCalendar(
+          initialMonth: DateTime(2026, 12),
+          isDayEnabled: (_) => false,
+        )),
+      );
+
+      await tester.tap(find.byTooltip('Next month'));
+      await tester.pump();
+
+      expect(find.text('January 2027'), findsOneWidget);
+    });
+  });
+
+  testWidgets('colours weekend numbers and labels, unless turned off',
+      (tester) async {
+    Color? colorOf(Finder finder) => tester.widget<Text>(finder).style?.color;
+
+    await tester.pumpWidget(
+      wrap(MarkdayCalendar(initialMonth: DateTime(2026, 12))),
+    );
+    final colors = Theme.of(tester.element(find.text('12'))).colorScheme;
+
+    // 12 December is a Saturday, 13 a Sunday, 11 a Friday.
+    expect(colorOf(find.text('12')), colors.error);
+    expect(colorOf(find.text('13')), colors.error);
+    expect(colorOf(find.text('11')), colors.onSurface);
+    // Both S labels.
+    for (final label in tester.widgetList<Text>(find.text('S'))) {
+      expect(label.style?.color, colors.error);
+    }
+    // 3 January, a Sunday from the next month, stays faded.
+    expect(colorOf(find.text('3').last), colors.outline);
+
+    // A selected weekend day keeps the readable selected style.
+    await tester.tap(find.text('12'));
+    await tester.pump();
+    expect(colorOf(find.text('12')), colors.onPrimary);
+
+    await tester.pumpWidget(
+      wrap(MarkdayCalendar(
+        initialMonth: DateTime(2026, 12),
+        highlightWeekends: false,
+      )),
+    );
+    expect(colorOf(find.text('13')), colors.onSurface);
+  });
+
+  group('firstMonth and lastMonth', () {
+    // The tooltip is 'Next month' or 'Previous month'.
+    bool enabled(WidgetTester tester, String direction) =>
+        tester
+            .widget<IconButton>(find.ancestor(
+              of: find.byTooltip('$direction month'),
+              matching: find.byType(IconButton),
+            ))
+            .onPressed !=
+        null;
+
+    Widget limited({DateTime? initialMonth}) => wrap(MarkdayCalendar(
+          initialMonth: initialMonth ?? DateTime(2026, 12),
+          firstMonth: DateTime(2026, 11, 20),
+          lastMonth: DateTime(2027, 1, 5),
+        ));
+
+    testWidgets('stops at the first and last month', (tester) async {
+      await tester.pumpWidget(limited());
+
+      await tester.tap(find.byTooltip('Next month'));
+      await tester.pump();
+      expect(find.text('January 2027'), findsOneWidget);
+      expect(enabled(tester, 'Next'), isFalse);
+
+      await tester.tap(find.byTooltip('Next month'));
+      await tester.pump();
+      expect(find.text('January 2027'), findsOneWidget);
+
+      await tester.tap(find.byTooltip('Previous month'));
+      await tester.tap(find.byTooltip('Previous month'));
+      await tester.pump();
+      expect(find.text('November 2026'), findsOneWidget);
+      expect(enabled(tester, 'Previous'), isFalse);
+
+      await tester.tap(find.byTooltip('Previous month'));
+      await tester.pump();
+      expect(find.text('November 2026'), findsOneWidget);
+    });
+
+    testWidgets('keeps both arrows enabled inside the range', (tester) async {
+      await tester.pumpWidget(limited());
+
+      expect(enabled(tester, 'Previous'), isTrue);
+      expect(enabled(tester, 'Next'), isTrue);
+    });
+
+    testWidgets('has no limit when both are null', (tester) async {
+      await tester.pumpWidget(
+        wrap(MarkdayCalendar(initialMonth: DateTime(2026, 12))),
+      );
+
+      expect(enabled(tester, 'Previous'), isTrue);
+      expect(enabled(tester, 'Next'), isTrue);
+    });
+
+    testWidgets('works with only firstMonth', (tester) async {
+      await tester.pumpWidget(wrap(MarkdayCalendar(
+        initialMonth: DateTime(2026, 12),
+        firstMonth: DateTime(2026, 12),
+      )));
+
+      expect(enabled(tester, 'Previous'), isFalse);
+      expect(enabled(tester, 'Next'), isTrue);
+      await tester.tap(find.byTooltip('Next month'));
+      await tester.tap(find.byTooltip('Next month'));
+      await tester.pump();
+      expect(find.text('February 2027'), findsOneWidget);
+    });
+
+    testWidgets('works with only lastMonth', (tester) async {
+      await tester.pumpWidget(wrap(MarkdayCalendar(
+        initialMonth: DateTime(2026, 12),
+        lastMonth: DateTime(2026, 12),
+      )));
+
+      expect(enabled(tester, 'Next'), isFalse);
+      expect(enabled(tester, 'Previous'), isTrue);
+      await tester.tap(find.byTooltip('Previous month'));
+      await tester.tap(find.byTooltip('Previous month'));
+      await tester.pump();
+      expect(find.text('October 2026'), findsOneWidget);
+    });
+
+    testWidgets('starts inside the range when initialMonth is outside it',
+        (tester) async {
+      await tester.pumpWidget(limited(initialMonth: DateTime(2020, 5)));
+      expect(find.text('November 2026'), findsOneWidget);
+
+      await tester.pumpWidget(wrap(const SizedBox()));
+      await tester.pumpWidget(limited(initialMonth: DateTime(2030, 5)));
+      expect(find.text('January 2027'), findsOneWidget);
+    });
+
+    testWidgets('disables both arrows when the limits are one month',
+        (tester) async {
+      await tester.pumpWidget(wrap(MarkdayCalendar(
+        initialMonth: DateTime(2026, 12),
+        firstMonth: DateTime(2026, 12, 25),
+        lastMonth: DateTime(2026, 12, 1),
+      )));
+
+      expect(find.text('December 2026'), findsOneWidget);
+      expect(enabled(tester, 'Previous'), isFalse);
+      expect(enabled(tester, 'Next'), isFalse);
+    });
+
+    testWidgets('moves back inside limits that change', (tester) async {
+      await tester.pumpWidget(limited());
+      await tester.tap(find.byTooltip('Next month'));
+      await tester.pump();
+      expect(find.text('January 2027'), findsOneWidget);
+
+      await tester.pumpWidget(wrap(MarkdayCalendar(
+        initialMonth: DateTime(2026, 12),
+        firstMonth: DateTime(2026, 11),
+        lastMonth: DateTime(2026, 12),
+      )));
+
+      expect(find.text('December 2026'), findsOneWidget);
+      expect(enabled(tester, 'Previous'), isTrue);
+      expect(enabled(tester, 'Next'), isFalse);
+    });
+
+    testWidgets('allows moves across a year end and a leap day',
+        (tester) async {
+      await tester.pumpWidget(wrap(MarkdayCalendar(
+        initialMonth: DateTime(2028, 1, 31),
+        firstMonth: DateTime(2027, 12, 31),
+        lastMonth: DateTime(2028, 2, 29),
+      )));
+
+      await tester.tap(find.byTooltip('Next month'));
+      await tester.pump();
+      expect(find.text('February 2028'), findsOneWidget);
+      expect(enabled(tester, 'Next'), isFalse);
+
+      await tester.tap(find.byTooltip('Previous month'));
+      await tester.tap(find.byTooltip('Previous month'));
+      await tester.pump();
+      expect(find.text('December 2027'), findsOneWidget);
+      expect(enabled(tester, 'Previous'), isFalse);
+    });
+
+    group('days shown from months outside the range', () {
+      // November 2026 starts on a Sunday, so its grid runs from Monday
+      // 26 October to Sunday 6 December.
+      testWidgets('can not be selected or reported before firstMonth',
+          (tester) async {
+        final controller = MarkdayController(initialMonth: DateTime(2026, 11));
+        addTearDown(controller.dispose);
+        final tapped = <DateTime>[];
+        await tester.pumpWidget(wrap(MarkdayCalendar(
+          controller: controller,
+          firstMonth: DateTime(2026, 11),
+          onDaySelected: (day, events) => tapped.add(day),
+        )));
+
+        // The first '28' is Wednesday 28 October, shown before the 1st.
+        await tester.tap(find.text('28').first);
+        await tester.pump();
+
+        expect(tapped, isEmpty);
+        expect(controller.selectedDay, isNull);
+        expect(find.text('November 2026'), findsOneWidget);
+      });
+
+      testWidgets('can not be selected or reported after lastMonth',
+          (tester) async {
+        final controller = MarkdayController(initialMonth: DateTime(2026, 11));
+        addTearDown(controller.dispose);
+        final tapped = <DateTime>[];
+        await tester.pumpWidget(wrap(MarkdayCalendar(
+          controller: controller,
+          lastMonth: DateTime(2026, 11),
+          onDaySelected: (day, events) => tapped.add(day),
+        )));
+
+        // The last '2' is Wednesday 2 December, shown after the 30th.
+        await tester.tap(find.text('2').last);
+        await tester.pump();
+
+        expect(tapped, isEmpty);
+        expect(controller.selectedDay, isNull);
+        expect(find.text('November 2026'), findsOneWidget);
+      });
+
+      testWidgets('can still be selected when their month is inside the range',
+          (tester) async {
+        final tapped = <DateTime>[];
+        await tester.pumpWidget(wrap(MarkdayCalendar(
+          initialMonth: DateTime(2026, 12),
+          firstMonth: DateTime(2026, 11),
+          onDaySelected: (day, events) => tapped.add(day),
+        )));
+
+        // The first '30' is Monday 30 November, shown before 1 December.
+        await tester.tap(find.text('30').first);
+        await tester.pump();
+
+        expect(tapped, [DateTime(2026, 11, 30)]);
+        expect(find.text('November 2026'), findsOneWidget);
+      });
+    });
+
+    group('with a controller', () {
+      late MarkdayController controller;
+
+      setUp(() {
+        controller = MarkdayController(initialMonth: DateTime(2026, 12));
+      });
+
+      tearDown(() => controller.dispose());
+
+      Widget controlled() => wrap(MarkdayCalendar(
+            controller: controller,
+            firstMonth: DateTime(2026, 11),
+            lastMonth: DateTime(2027, 1),
+          ));
+
+      testWidgets('showMonth after the last month stops at the last month',
+          (tester) async {
+        await tester.pumpWidget(controlled());
+
+        controller.showMonth(DateTime(2027, 6));
+        // The controller never holds a month outside the range.
+        expect(controller.month, DateTime(2027, 1));
+        // One frame is enough: June is never drawn.
+        await tester.pump();
+
+        expect(find.text('June 2027'), findsNothing);
+        expect(find.text('January 2027'), findsOneWidget);
+        expect(enabled(tester, 'Next'), isFalse);
+        expect(enabled(tester, 'Previous'), isTrue);
+      });
+
+      testWidgets('showMonth before the first month stops at the first month',
+          (tester) async {
+        await tester.pumpWidget(controlled());
+
+        controller.showMonth(DateTime(2020));
+        expect(controller.month, DateTime(2026, 11));
+        await tester.pump();
+
+        expect(find.text('November 2026'), findsOneWidget);
+        expect(enabled(tester, 'Previous'), isFalse);
+        expect(enabled(tester, 'Next'), isTrue);
+      });
+
+      testWidgets('nextMonth and previousMonth stay inside the range',
+          (tester) async {
+        await tester.pumpWidget(controlled());
+
+        controller.nextMonth();
+        controller.nextMonth();
+        controller.nextMonth();
+        expect(controller.month, DateTime(2027, 1));
+
+        controller.previousMonth();
+        controller.previousMonth();
+        controller.previousMonth();
+        controller.previousMonth();
+        expect(controller.month, DateTime(2026, 11));
+      });
+
+      testWidgets('does not tell listeners about a month outside the range',
+          (tester) async {
+        await tester.pumpWidget(controlled());
+        final months = <DateTime>[];
+        controller.addListener(() => months.add(controller.month));
+
+        controller.showMonth(DateTime(2027, 6));
+        controller.showMonth(DateTime(2027, 7));
+
+        expect(months, [DateTime(2027, 1)]);
+      });
+
+      testWidgets('moves a controller that starts outside the range',
+          (tester) async {
+        controller.dispose();
+        controller = MarkdayController(initialMonth: DateTime(2030, 5));
+        var notified = 0;
+        controller.addListener(() => notified++);
+
+        await tester.pumpWidget(controlled());
+
+        // Already inside the range in the first frame.
+        expect(find.text('January 2027'), findsOneWidget);
+        expect(controller.month, DateTime(2027, 1));
+        expect(enabled(tester, 'Next'), isFalse);
+        expect(enabled(tester, 'Previous'), isTrue);
+        // Listeners are told once the frame is done.
+        expect(notified, 1);
+      });
+
+      testWidgets('moves the controller when the limits change',
+          (tester) async {
+        await tester.pumpWidget(controlled());
+        controller.showMonth(DateTime(2027, 1));
+        await tester.pump();
+
+        await tester.pumpWidget(wrap(MarkdayCalendar(
+          controller: controller,
+          firstMonth: DateTime(2026, 11),
+          lastMonth: DateTime(2026, 12),
+        )));
+
+        expect(find.text('December 2026'), findsOneWidget);
+        expect(controller.month, DateTime(2026, 12));
+        expect(enabled(tester, 'Next'), isFalse);
+        expect(enabled(tester, 'Previous'), isTrue);
+      });
+
+      testWidgets('selectDay ignores a day outside the range', (tester) async {
+        await tester.pumpWidget(controlled());
+
+        controller.selectDay(DateTime(2027, 6, 10));
+        expect(controller.selectedDay, isNull);
+        expect(controller.month, DateTime(2026, 12));
+
+        controller.selectDay(DateTime(2027, 1, 10));
+        expect(controller.selectedDay, DateTime(2027, 1, 10));
+        expect(controller.month, DateTime(2027, 1));
+      });
+
+      testWidgets('is not limited once the calendar is gone', (tester) async {
+        await tester.pumpWidget(controlled());
+        await tester.pumpWidget(wrap(const SizedBox()));
+
+        controller.showMonth(DateTime(2030, 3));
+
+        expect(controller.month, DateTime(2030, 3));
+      });
+    });
+  });
+}
+
+class _CompanyEvent extends MarkdayEvent {
+  const _CompanyEvent({
+    required this.company,
+    required super.title,
+    required super.date,
+    super.recurrence,
+  });
+
+  final String company;
 }
