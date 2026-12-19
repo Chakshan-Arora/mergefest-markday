@@ -46,6 +46,17 @@ MarkdayEvent(
 
 Multi-day events render as horizontal bars across the days they cover (wrapping onto the next week row when needed), while single-day events keep their dots. An `end` at exact midnight (`00:00:00.000`) ends at the close of the previous day and does not mark the midnight date. If `end` is before `date`, it is clamped to `date` and treated as a single-day event. `onDaySelected` includes the event on every day it covers.
 
+To start with a day selected, pass `initialSelectedDay`. The calendar opens on that day's month unless you also set `initialMonth`, and `onDaySelected` is not called for it:
+
+```dart
+MarkdayCalendar(
+  events: events,
+  initialSelectedDay: DateTime.now(),
+)
+```
+
+In `MarkdaySelectionMode.range` the day is not selected, because it would look like the start of a range, but the calendar still opens on its month. If you pass a `controller`, give it the day instead: `MarkdayController(initialSelectedDay: DateTime.now())`.
+
 To list the selected day's events, pass what `onDaySelected` gives you to `MarkdayDayEvents`:
 
 ```dart
