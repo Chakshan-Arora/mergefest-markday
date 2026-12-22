@@ -10,6 +10,7 @@ import '../markday_event.dart';
 import '../material.dart';
 import 'month_grid.dart';
 import 'month_header.dart';
+import 'month_year_picker.dart';
 
 enum MarkdayFormat { month, week }
 
@@ -574,6 +575,20 @@ class _MarkdayCalendarState extends State<MarkdayCalendar>
     widget.onDaySelected?.call(day, events);
   }
 
+  Future<void> _showMonthPicker() async {
+    final selectedMonth = await showDialog<DateTime>(
+      context: context,
+      builder: (context) => MonthYearPicker(
+        initialMonth: _effectiveController.month,
+        isMonthEnabled: _effectiveController.canShowMonth,
+      ),
+    );
+
+    if (selectedMonth != null && mounted) {
+      _effectiveController.showMonth(selectedMonth);
+    }
+  }
+
   KeyEventResult _handleKeyEvent(FocusNode node, KeyEvent event) {
     if (event is! KeyDownEvent && event is! KeyRepeatEvent) {
       return KeyEventResult.ignored;
@@ -708,6 +723,7 @@ class _MarkdayCalendarState extends State<MarkdayCalendar>
             weekStart: start,
             onPrevious: previous,
             onNext: next,
+            onMonthTap: _showMonthPicker,
             onToday:
                 canGoToToday ? () => controller.showDay(currentTime()) : null,
           ),
