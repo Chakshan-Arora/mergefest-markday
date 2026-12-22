@@ -383,6 +383,16 @@ class _ExamplePageState extends State<ExamplePage>
     );
   }
 
+  void _showMonthName(DateTime month) {
+    final name = MaterialLocalizations.of(context).formatMonthYear(month);
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(
+        content: Text('Showing $name'),
+        duration: const Duration(seconds: 1),
+      ));
+  }
+
   Widget _buildCalendar() {
     final hasSelection =
         _controller.selectedDay != null || _controller.rangeStart != null;
@@ -426,6 +436,7 @@ class _ExamplePageState extends State<ExamplePage>
                           autofocus: true,
                           events: _visibleEvents,
                           controller: _controller,
+                          onMonthChanged: _showMonthName,
                           isDayEnabled: (day) =>
                               !_disableSundays ||
                               day.weekday != DateTime.sunday,
