@@ -11,6 +11,7 @@ class MarkdayDayEvents extends StatelessWidget {
     required this.day,
     required this.events,
     this.eventBuilder,
+    this.onUrlTap,
     this.emptyState = const Text('Nothing on this day.'),
   });
 
@@ -21,6 +22,12 @@ class MarkdayDayEvents extends StatelessWidget {
 
   /// Replaces the default row for each event.
   final Widget Function(BuildContext context, MarkdayEvent event)? eventBuilder;
+
+  /// Called when the user taps an event with a URL.
+  ///
+  /// The app decides how to open the URL. This package does not depend on
+  /// a URL-launching plugin.
+  final void Function(Uri url)? onUrlTap;
 
   /// Shown when [events] is empty.
   final Widget emptyState;
@@ -43,17 +50,21 @@ class MarkdayDayEvents extends StatelessWidget {
           Padding(padding: const EdgeInsets.only(top: 8), child: emptyState),
         for (final event in sorted)
           eventBuilder?.call(context, event) ??
-              _EventTile(event: event, day: day),
+              _EventTile(event: event, day: day, onUrlTap: onUrlTap),
       ],
     );
   }
 }
 
 class _EventTile extends StatelessWidget {
-  const _EventTile({required this.event, required this.day});
-
+  const _EventTile({
+    required this.event,
+    required this.day,
+    this.onUrlTap,
+  });
   final MarkdayEvent event;
   final DateTime day;
+  final void Function(Uri url)? onUrlTap;
 
   /// The event's dates, like "Dec 21 – Dec 23", if it started before [day]
   /// and is still on; otherwise null.
@@ -62,7 +73,7 @@ class _EventTile extends StatelessWidget {
     if (extraDays == 0) return null;
 
     // Only starts in this window can cover the displayed day. Prefer the
-    // newest occurrence if two overlap, keeping the time on its start day.
+    // newest occurrence if two overlap, keeping the time on their start day.
     final first = dayFromNumber(dayNumber(day) - extraDays);
     final start = occurrencesBetween(event, first, day).lastOrNull;
     if (start == null || isSameDay(start, day)) return null;
@@ -79,6 +90,15 @@ class _EventTile extends StatelessWidget {
 
     return ListTile(
       contentPadding: EdgeInsets.zero,
+      onTap: event.url != null && onUrlTap != null
+          ? () => onUrlTap!(event.url!)
+          : null,
+      trailing: event.url != null && onUrlTap != null
+          ? const Tooltip(
+              message: 'Event link',
+              child: Icon(Icons.link),
+            )
+          : null,
       leading: CircleAvatar(
         radius: 6,
         backgroundColor: ensureVisibleColor(
