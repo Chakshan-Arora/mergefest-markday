@@ -106,6 +106,7 @@ Object? _keyOf(MarkdayEvent event) {
             rule.until,
             rule.count,
             sorted(rule.skipDates),
+            sorted(rule.rescheduled.entries),
           ),
   );
 }

@@ -37,11 +37,12 @@ class MarkdayAgenda extends StatefulWidget {
     this.startDate,
     this.endDate,
     this.eventBuilder,
+    this.occurrenceBuilder,
     this.onUrlTap,
     this.emptyState = const Text('No upcoming events.'),
     this.padding,
     this.controller,
-  });
+  }) : assert(eventBuilder == null || occurrenceBuilder == null);
 
   final List<MarkdayEvent> events;
 
@@ -62,9 +63,15 @@ class MarkdayAgenda extends StatefulWidget {
   final Widget Function(BuildContext context, MarkdayEvent event, DateTime day)?
       eventBuilder;
 
+  /// Use instead of [eventBuilder] when a row needs the actual start time
+  /// or the original identity of a rescheduled occurrence.
+  final Widget Function(BuildContext context, MarkdayOccurrence occurrence)?
+      occurrenceBuilder;
+
   /// Called when the user taps an event with a URL.
   ///
-  /// The app decides how to open the URL. Ignored when [eventBuilder] is set.
+  /// The app decides how to open the URL. Ignored when [eventBuilder] or
+  /// [occurrenceBuilder] is set.
   final void Function(Uri url)? onUrlTap;
 
   /// Shown when there are no upcoming events from [startDate] onward.
@@ -307,15 +314,15 @@ class _MarkdayAgendaState extends State<MarkdayAgenda> with RebuildOnNewDay {
 
   Widget _dayEvents(
     DateTime day,
-    Map<DateTime, List<MarkdayEvent>> grouped,
+    Map<DateTime, List<MarkdayOccurrence>> grouped,
   ) {
     final eventBuilder = widget.eventBuilder;
-    return MarkdayDayEvents(
+    return DayOccurrenceList(
       day: day,
-      events: grouped[day]!,
-      eventBuilder: eventBuilder == null
-          ? null
-          : (context, event) => eventBuilder(context, event, day),
+      occurrences: grouped[day]!,
+      itemBuilder: eventBuilder == null
+          ? widget.occurrenceBuilder
+          : (context, item) => eventBuilder(context, item.event, day),
       onUrlTap: widget.onUrlTap,
     );
   }
@@ -457,7 +464,7 @@ int _lowerBound(List<DateTime> days, DateTime day) {
   return low;
 }
 
-Map<DateTime, List<MarkdayEvent>> _groupUpcomingEvents(
+Map<DateTime, List<MarkdayOccurrence>> _groupUpcomingEvents(
   List<MarkdayEvent> events,
   DateTime start,
   DateTime? end,
@@ -465,33 +472,24 @@ Map<DateTime, List<MarkdayEvent>> _groupUpcomingEvents(
   if (end != null && end.isBefore(start)) return const {};
 
   final recurringEnd = end ?? DateTime(start.year, start.month, start.day + 90);
-  final grouped = <DateTime, List<MarkdayEvent>>{};
+  final grouped = <DateTime, List<MarkdayOccurrence>>{};
 
   for (final event in events) {
-    // A multi-day event that started before [start] but is still going on is
-    // listed under [start].
-    final extraDays = eventSpanDays(event.date, event.end) - 1;
-    final occurrences = event.recurrence == null
-        ? [event.date]
-        : occurrencesBetween(
-            event,
-            DateTime(start.year, start.month, start.day - extraDays),
-            recurringEnd,
-          );
-
-    for (final occurrence in occurrences) {
-      final day = dateOnly(occurrence);
-      if (end != null && day.isAfter(end)) continue;
-      if (!day.isBefore(start)) {
-        final list = grouped.putIfAbsent(day, () => []);
-        // A previous occurrence may already cover the first day.
-        if (day != start || !list.contains(event)) list.add(event);
+    final last = event.recurrence == null ? end ?? event.date : recurringEnd;
+    // Keep the latest ongoing repeat unless a session starts on the first
+    // day. Separate sessions moved onto that day each get their own row.
+    MarkdayOccurrence? ongoing;
+    for (final item in overlappingOccurrences(event, start, last)) {
+      final day = dateOnly(item.start);
+      if (day.isBefore(start)) {
+        ongoing = item;
         continue;
       }
-      final lastDay = DateTime(day.year, day.month, day.day + extraDays);
-      if (lastDay.isBefore(start)) continue;
-      final startList = grouped.putIfAbsent(start, () => []);
-      if (!startList.contains(event)) startList.add(event);
+      if (day == start) ongoing = null;
+      grouped.putIfAbsent(day, () => []).add(item);
+    }
+    if (ongoing != null) {
+      grouped.putIfAbsent(start, () => []).add(ongoing);
     }
   }
   return grouped;
