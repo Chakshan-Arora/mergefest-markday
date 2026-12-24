@@ -174,4 +174,75 @@ void main() {
     expect(find.text('Free day'), findsOneWidget);
     expect(find.text('Nothing on this day.'), findsNothing);
   });
+
+  testWidgets('shows end time for a same-day event', (tester) async {
+    await tester.pumpWidget(
+      wrap(MarkdayDayEvents(
+        day: day,
+        events: [
+          MarkdayEvent(
+            title: 'OA',
+            date: DateTime(2026, 12, 10, 9),
+            end: DateTime(2026, 12, 10, 10, 30),
+            description: '90 minutes',
+          ),
+        ],
+      )),
+    );
+
+    expect(find.text('9:00 AM – 10:30 AM · 90 minutes'), findsOneWidget);
+  });
+
+  testWidgets('shows end date and time on the first day of a multi-day event',
+      (tester) async {
+    await tester.pumpWidget(
+      wrap(MarkdayDayEvents(
+        day: DateTime(2026, 12, 21),
+        events: [
+          MarkdayEvent(
+            title: 'Hiring drive',
+            date: DateTime(2026, 12, 21, 9),
+            end: DateTime(2026, 12, 23, 17),
+          ),
+        ],
+      )),
+    );
+
+    expect(find.text('9:00 AM – Dec 23, 5:00 PM'), findsOneWidget);
+  });
+
+  testWidgets('omits end time when end is not after start', (tester) async {
+    await tester.pumpWidget(
+      wrap(MarkdayDayEvents(
+        day: day,
+        events: [
+          MarkdayEvent(
+            title: 'Talk',
+            date: DateTime(2026, 12, 10, 9),
+            end: DateTime(2026, 12, 10, 9),
+          ),
+        ],
+      )),
+    );
+
+    expect(find.text('9:00 AM'), findsOneWidget);
+  });
+
+  testWidgets('shows end time for a recurring same-day event', (tester) async {
+    await tester.pumpWidget(
+      wrap(MarkdayDayEvents(
+        day: DateTime(2026, 12, 17),
+        events: [
+          MarkdayEvent(
+            title: 'Weekly lab',
+            date: DateTime(2026, 12, 10, 14),
+            end: DateTime(2026, 12, 10, 15, 30),
+            recurrence: MarkdayRecurrence(frequency: MarkdayFrequency.weekly),
+          ),
+        ],
+      )),
+    );
+
+    expect(find.text('2:00 PM – 3:30 PM'), findsOneWidget);
+  });
 }

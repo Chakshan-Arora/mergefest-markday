@@ -118,12 +118,28 @@ class _EventTile extends StatelessWidget {
         '${localizations.formatShortMonthDay(last)}';
   }
 
+  String _timeLabel(MaterialLocalizations localizations) {
+    final ongoing = _dates(localizations);
+    if (ongoing != null) return ongoing;
+
+    final start = item.start;
+    final startTime =
+        localizations.formatTimeOfDay(TimeOfDay.fromDateTime(start));
+    final end = item.end;
+    if (end == null || !end.isAfter(start)) return startTime;
+
+    final endTime = localizations.formatTimeOfDay(TimeOfDay.fromDateTime(end));
+    if (lastCoveredDayNumber(start, end) == dayNumber(start)) {
+      return '$startTime – $endTime';
+    }
+    return '$startTime – ${localizations.formatShortMonthDay(end)}, $endTime';
+  }
+
   @override
   Widget build(BuildContext context) {
     final event = item.event;
     final localizations = MaterialLocalizations.of(context);
-    final time = _dates(localizations) ??
-        localizations.formatTimeOfDay(TimeOfDay.fromDateTime(item.start));
+    final time = _timeLabel(localizations);
 
     return ListTile(
       contentPadding: EdgeInsets.zero,
