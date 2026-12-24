@@ -541,10 +541,27 @@ class _ExamplePageState extends State<ExamplePage>
         event.recurrence == null ? event : _occurrenceOn(event, day);
     final start = linkEvent.date;
     final end = linkEvent.end;
-    final time = end != null && !DateUtils.isSameDay(day, start)
-        ? '${localizations.formatShortMonthDay(start)} – '
-            '${localizations.formatShortMonthDay(end.subtract(const Duration(microseconds: 1)))}'
-        : localizations.formatTimeOfDay(TimeOfDay.fromDateTime(start));
+    final startTime =
+        localizations.formatTimeOfDay(TimeOfDay.fromDateTime(start));
+    final String time;
+    if (end != null && !DateUtils.isSameDay(day, start)) {
+      time = '${localizations.formatShortMonthDay(start)} – '
+          '${localizations.formatShortMonthDay(end.subtract(const Duration(microseconds: 1)))}';
+    } else if (end != null && end.isAfter(start)) {
+      final endTime =
+          localizations.formatTimeOfDay(TimeOfDay.fromDateTime(end));
+      if (DateUtils.isSameDay(
+        start,
+        end.subtract(const Duration(microseconds: 1)),
+      )) {
+        time = '$startTime – $endTime';
+      } else {
+        time = '$startTime – ${localizations.formatShortMonthDay(end)}, '
+            '$endTime';
+      }
+    } else {
+      time = startTime;
+    }
 
     return ListTile(
       contentPadding: EdgeInsets.zero,
