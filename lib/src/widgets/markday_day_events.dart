@@ -128,10 +128,24 @@ class _EventTile extends StatelessWidget {
     final end = item.end;
     if (end == null || !end.isAfter(start)) return startTime;
 
-    final endTime = localizations.formatTimeOfDay(TimeOfDay.fromDateTime(end));
-    if (lastCoveredDayNumber(start, end) == dayNumber(start)) {
+    final lastDay = lastCoveredDayNumber(start, end);
+    if (lastDay == dayNumber(start)) {
+      if (isMidnight(start) && isMidnight(end)) return 'All day';
+      final endTime =
+          localizations.formatTimeOfDay(TimeOfDay.fromDateTime(end));
       return '$startTime – $endTime';
     }
+
+    final last = dayFromNumber(lastDay);
+    if (isMidnight(end)) {
+      if (isMidnight(start)) {
+        return '${localizations.formatShortMonthDay(start)} – '
+            '${localizations.formatShortMonthDay(last)}';
+      }
+      return '$startTime – ${localizations.formatShortMonthDay(last)}';
+    }
+
+    final endTime = localizations.formatTimeOfDay(TimeOfDay.fromDateTime(end));
     return '$startTime – ${localizations.formatShortMonthDay(end)}, $endTime';
   }
 

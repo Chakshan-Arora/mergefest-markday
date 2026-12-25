@@ -245,4 +245,59 @@ void main() {
 
     expect(find.text('2:00 PM – 3:30 PM'), findsOneWidget);
   });
+
+  testWidgets('multi-day event ending at midnight stops on the previous day',
+      (tester) async {
+    await tester.pumpWidget(
+      wrap(MarkdayDayEvents(
+        day: DateTime(2026, 12, 21),
+        events: [
+          MarkdayEvent(
+            title: 'Hiring drive',
+            date: DateTime(2026, 12, 21, 9),
+            end: DateTime(2026, 12, 24),
+          ),
+        ],
+      )),
+    );
+
+    expect(find.text('9:00 AM – Dec 23'), findsOneWidget);
+  });
+
+  testWidgets('full-day midnight-to-midnight event shows All day',
+      (tester) async {
+    await tester.pumpWidget(
+      wrap(MarkdayDayEvents(
+        day: DateTime(2026, 12, 21),
+        events: [
+          MarkdayEvent(
+            title: 'Holiday',
+            date: DateTime(2026, 12, 21),
+            end: DateTime(2026, 12, 22),
+          ),
+        ],
+      )),
+    );
+
+    expect(find.text('All day'), findsOneWidget);
+    expect(find.text('12:00 AM – 12:00 AM'), findsNothing);
+  });
+
+  testWidgets('multi-day midnight-to-midnight event shows its covered dates',
+      (tester) async {
+    await tester.pumpWidget(
+      wrap(MarkdayDayEvents(
+        day: DateTime(2026, 12, 21),
+        events: [
+          MarkdayEvent(
+            title: 'Fest',
+            date: DateTime(2026, 12, 21),
+            end: DateTime(2026, 12, 24),
+          ),
+        ],
+      )),
+    );
+
+    expect(find.text('Dec 21 – Dec 23'), findsOneWidget);
+  });
 }

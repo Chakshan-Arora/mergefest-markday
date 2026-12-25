@@ -543,19 +543,36 @@ class _ExamplePageState extends State<ExamplePage>
     final end = linkEvent.end;
     final startTime =
         localizations.formatTimeOfDay(TimeOfDay.fromDateTime(start));
+    bool isAtMidnight(DateTime d) =>
+        d.hour == 0 &&
+        d.minute == 0 &&
+        d.second == 0 &&
+        d.millisecond == 0 &&
+        d.microsecond == 0;
     final String time;
     if (end != null && !DateUtils.isSameDay(day, start)) {
       time = '${localizations.formatShortMonthDay(start)} – '
           '${localizations.formatShortMonthDay(end.subtract(const Duration(microseconds: 1)))}';
     } else if (end != null && end.isAfter(start)) {
-      final endTime =
-          localizations.formatTimeOfDay(TimeOfDay.fromDateTime(end));
-      if (DateUtils.isSameDay(
-        start,
-        end.subtract(const Duration(microseconds: 1)),
-      )) {
-        time = '$startTime – $endTime';
+      final lastDay = end.subtract(const Duration(microseconds: 1));
+      if (DateUtils.isSameDay(start, lastDay)) {
+        if (isAtMidnight(start) && isAtMidnight(end)) {
+          time = 'All day';
+        } else {
+          final endTime =
+              localizations.formatTimeOfDay(TimeOfDay.fromDateTime(end));
+          time = '$startTime – $endTime';
+        }
+      } else if (isAtMidnight(end)) {
+        if (isAtMidnight(start)) {
+          time = '${localizations.formatShortMonthDay(start)} – '
+              '${localizations.formatShortMonthDay(lastDay)}';
+        } else {
+          time = '$startTime – ${localizations.formatShortMonthDay(lastDay)}';
+        }
       } else {
+        final endTime =
+            localizations.formatTimeOfDay(TimeOfDay.fromDateTime(end));
         time = '$startTime – ${localizations.formatShortMonthDay(end)}, '
             '$endTime';
       }
