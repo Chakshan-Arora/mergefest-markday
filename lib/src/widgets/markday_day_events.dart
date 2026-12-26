@@ -130,7 +130,9 @@ class _EventTile extends StatelessWidget {
 
     final lastDay = lastCoveredDayNumber(start, end);
     if (lastDay == dayNumber(start)) {
-      if (isMidnight(start) && isMidnight(end)) return 'All day';
+      if (isMidnight(start) && isMidnight(end)) {
+        return localizations.formatShortMonthDay(start);
+      }
       final endTime =
           localizations.formatTimeOfDay(TimeOfDay.fromDateTime(end));
       return '$startTime – $endTime';

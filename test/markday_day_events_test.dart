@@ -264,7 +264,7 @@ void main() {
     expect(find.text('9:00 AM – Dec 23'), findsOneWidget);
   });
 
-  testWidgets('full-day midnight-to-midnight event shows All day',
+  testWidgets('full-day midnight-to-midnight event shows its date',
       (tester) async {
     await tester.pumpWidget(
       wrap(MarkdayDayEvents(
@@ -279,7 +279,7 @@ void main() {
       )),
     );
 
-    expect(find.text('All day'), findsOneWidget);
+    expect(find.text('Dec 21'), findsOneWidget);
     expect(find.text('12:00 AM – 12:00 AM'), findsNothing);
   });
 

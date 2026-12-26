@@ -557,7 +557,7 @@ class _ExamplePageState extends State<ExamplePage>
       final lastDay = end.subtract(const Duration(microseconds: 1));
       if (DateUtils.isSameDay(start, lastDay)) {
         if (isAtMidnight(start) && isAtMidnight(end)) {
-          time = 'All day';
+          time = localizations.formatShortMonthDay(start);
         } else {
           final endTime =
               localizations.formatTimeOfDay(TimeOfDay.fromDateTime(end));
